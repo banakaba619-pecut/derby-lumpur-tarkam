@@ -102,6 +102,7 @@ function fallbackWorld(seed, rng) {
     time: MATCH_SECONDS,
     half: 1,
     phase: 'title',
+    difficulty: 'pro',
     score: { home: 0, away: 0 },
     ball: { x: CX, y: CY, vx: 0, vy: 0, z: 0, vz: 0, owner: null, freeT: 0, lastOwnerId: null, lastTeam: null, lastKickerId: null },
     players,
@@ -112,7 +113,7 @@ function fallbackWorld(seed, rng) {
     crowd: createCrowd(rng),
     commentary: { ticker: 'Selamat datang di Derby Lumpur Tarkam!', history: [] },
     stats: { shots: { home: 0, away: 0 }, possession: { home: 0, away: 0 }, triangles: 0, bestChain: 0, staminaUsed: 0 },
-    input: { up: false, down: false, left: false, right: false, pass: false, shoot: false, sprint: false, tackle: false, pause: false, start: false },
+    input: { up: false, down: false, left: false, right: false, pass: false, shoot: false, sprint: false, tackle: false, pause: false, start: false, difficulty: null },
     goalBanner: { active: false, text: '', t: 0 },
     shotCharge: 0,
     triangle: null,
@@ -252,7 +253,13 @@ function bindFallbackInput(world, canvas) {
     KeyX: 'pass', Space: 'shoot', ShiftLeft: 'sprint', ShiftRight: 'sprint',
     KeyC: 'tackle', KeyP: 'pause', Escape: 'pause', Enter: 'start',
   };
+  const DIFFMAP = { Digit1: 'amateur', Digit2: 'pro', Digit3: 'legend' };
   window.addEventListener('keydown', (event) => {
+    const diff = DIFFMAP[event.code];
+    if (diff) {
+      if (!event.repeat) input.difficulty = diff;
+      return;
+    }
     const field = KEYMAP[event.code];
     if (!field) return;
     input[field] = true;

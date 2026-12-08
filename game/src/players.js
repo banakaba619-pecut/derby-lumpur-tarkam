@@ -2,7 +2,7 @@
 // with the input direction, sprint (stamina drain, doubled in mud), and slide tackle
 // (mud-trail decal + cooldown + steal). All players' positions are integrated here, and
 // overlapping players are pushed apart, so the AI only has to set velocities.
-import { CONFIG } from './config.js';
+import { CONFIG, difficultyOf } from './config.js';
 import { PITCH } from './pitch.js';
 import { drainStamina, regenStamina, sprintCost } from './stamina.js';
 import { isInMud, addSlideTrail } from './mud.js';
@@ -105,7 +105,7 @@ export function updatePlayers(world, dt) {
     active.sprinting = wantSprint && (dir.x !== 0 || dir.y !== 0);
     let speed = active.speed;
     if (active.sprinting) speed *= CONFIG.PLAYER.sprintMultiplier;
-    if (inMud) speed *= CONFIG.MUD.playerSlow;
+    if (inMud) speed *= difficultyOf(world).mudPlayerSlow;
     if (active.stamina < CONFIG.STAMINA.lowThreshold) speed *= CONFIG.STAMINA.exhaustedMultiplier;
     if (active.sliding) {
       // A slide keeps its burst velocity; mud drags it down.
@@ -117,7 +117,7 @@ export function updatePlayers(world, dt) {
       active.vy = dir.y * speed;
     }
     if (active.sprinting) {
-      world.stats.staminaUsed += drainStamina(active, sprintCost(dt, inMud));
+      world.stats.staminaUsed += drainStamina(active, sprintCost(dt, inMud, world, true));
     } else {
       regenStamina(active, dt);
     }

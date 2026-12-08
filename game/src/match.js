@@ -2,7 +2,7 @@
 // full-time and stats. One fixed step (1/60 s) advances the AI, the players, the ball,
 // the mud trails and the rain; the pass-chain / shape / crowd / commentary modules (other
 // files) read this same world and are driven by main.js after updateMatch.
-import { CONFIG } from './config.js';
+import { CONFIG, DIFFICULTY, TITLE_BUTTONS } from './config.js';
 import { makeRng } from './random.js';
 import { PITCH } from './pitch.js';
 import { createTeams } from './teams.js';
@@ -35,6 +35,7 @@ export function createMatch(seed) {
     time: CONFIG.MATCH_LENGTH,
     half: 1,
     phase: 'title',
+    difficulty: 'pro',
     score: { home: 0, away: 0 },
     ball: createBall(),
     players: createTeams(rng),
@@ -199,6 +200,24 @@ export function updateMatch(world, dt, input) {
   if (world.phase === 'title') {
     updateRain(world, dt);
     updateMud(world, dt);
+    // Difficulty pick (Digit1/2/3 edge from input.js): select only, no kickoff.
+    if (inp.difficulty) {
+      if (DIFFICULTY[inp.difficulty]) world.difficulty = inp.difficulty;
+      inp.difficulty = null;
+    }
+    // Click: a hit on a difficulty button only selects it (and swallows the
+    // start edge so the click does not kick off); a click elsewhere kicks off.
+    if (inp.click) {
+      inp.click = false;
+      const hit = TITLE_BUTTONS.find(
+        (b) => inp.clickX >= b.x && inp.clickX <= b.x + b.w && inp.clickY >= b.y && inp.clickY <= b.y + b.h,
+      );
+      if (hit) {
+        world.difficulty = hit.difficulty;
+        inp.start = false;
+        inp.pass = false;
+      }
+    }
     if (inp.start) {
       inp.start = false;
       inp.pass = false;

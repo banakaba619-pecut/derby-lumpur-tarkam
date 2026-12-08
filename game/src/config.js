@@ -160,3 +160,49 @@ export const STEP = CONFIG.STEP;
 export const FIELD = { width: CONFIG.W, height: CONFIG.H };
 export const PALETTE = CONFIG.PALETTE;
 export const STAMINA_CFG = CONFIG.STAMINA;
+
+/**
+ * Difficulty levels — pure parameter tuning, no new logic or modes.
+ * PRO is the baseline exactly as shipped before (every multiplier 1, mud
+ * playerSlow 0.55, mud stamina 2x), so default play is unchanged.
+ * AMATEUR softens the away side and eases the human's stamina/mud cost;
+ * LEGEND sharpens the away side and raises the human's stamina/mud cost.
+ */
+export const DIFFICULTY = {
+  amateur: {
+    label: 'AMATEUR', key: '1',
+    awaySpeed: 0.82, press: 0.75, shootRange: 0.8, awayShot: 0.85,
+    keeper: 0.85, staminaDrain: 0.7, mudPlayerSlow: 0.7, mudStamina: 1.2,
+  },
+  pro: {
+    label: 'PRO', key: '2',
+    awaySpeed: 1, press: 1, shootRange: 1, awayShot: 1,
+    keeper: 1, staminaDrain: 1, mudPlayerSlow: 0.55, mudStamina: 2,
+  },
+  legend: {
+    label: 'LEGEND', key: '3',
+    awaySpeed: 1.18, press: 1.3, shootRange: 1.25, awayShot: 1.15,
+    keeper: 1.15, staminaDrain: 1.35, mudPlayerSlow: 0.5, mudStamina: 2,
+  },
+};
+
+/** The difficulty table entry for a world; unknown / missing → PRO baseline. */
+export function difficultyOf(world) {
+  if (world && typeof world.difficulty === 'string' && DIFFICULTY[world.difficulty]) {
+    return DIFFICULTY[world.difficulty];
+  }
+  return DIFFICULTY.pro;
+}
+
+/**
+ * Title-screen difficulty buttons, logical 1280x720 coords, shared by
+ * render.js (draw) and match.js (hit-test). Row y 420-456, three 160-wide
+ * buttons with 16px gaps, centred on x=640 (384 + 512 = 896, centre 640).
+ * Panel is (230,128,820,420) → y 128-548; kickoff blink sits at ~490 and
+ * the ticker at ~524, clear of the buttons.
+ */
+export const TITLE_BUTTONS = [
+  { difficulty: 'amateur', x: 384, y: 420, w: 160, h: 36 },
+  { difficulty: 'pro', x: 560, y: 420, w: 160, h: 36 },
+  { difficulty: 'legend', x: 736, y: 420, w: 160, h: 36 },
+];

@@ -1,7 +1,7 @@
 // AI: home teammates hold the 1-2-1 shape, drift toward the ball and open triangle lanes;
 // away players press the carrier, win the ball and shoot when close to goal; both keepers
 // track the ball and dive to save. The human-controlled player (see players.js) is skipped.
-import { CONFIG } from './config.js';
+import { CONFIG, difficultyOf } from './config.js';
 import { PITCH } from './pitch.js';
 import { getActivePlayer } from './players.js';
 import { kickBall } from './ball.js';
@@ -25,14 +25,14 @@ function moveToward(world, p, tx, ty, speedMul, dt, sprint) {
     return;
   }
   let speed = p.speed * speedMul;
-  if (isInMud(world, p.x, p.y)) speed *= CONFIG.MUD.playerSlow;
+  if (isInMud(world, p.x, p.y)) speed *= difficultyOf(world).mudPlayerSlow;
   if (p.stamina < CONFIG.STAMINA.lowThreshold) speed *= CONFIG.STAMINA.exhaustedMultiplier;
   const wantSprint = sprint && p.stamina > 0;
   if (wantSprint) speed *= CONFIG.PLAYER.sprintMultiplier;
   p.vx = (dx / dist) * speed;
   p.vy = (dy / dist) * speed;
   p.sprinting = wantSprint;
-  if (wantSprint) world.stats.staminaUsed += drainStamina(p, sprintCost(dt, isInMud(world, p.x, p.y)));
+  if (wantSprint) world.stats.staminaUsed += drainStamina(p, sprintCost(dt, isInMud(world, p.x, p.y), world));
 }
 
 /** Where this player stands when the team has no ball: anchor shifted toward the ball. */
@@ -70,10 +70,13 @@ function updateKeeper(world, gk, dt) {
     return;
   }
   // Diving save: a fast ball heading for our goal, close enough to reach.
+  // Difficulty tuning applies ONLY to the away keeper (home keeper untouched).
+  const diff = difficultyOf(world);
+  const keeperMul = gk.team === 'away' ? diff.keeper : 1;
   const towardGoal =
     (gk.team === 'home' && ball.vx < -200) || (gk.team === 'away' && ball.vx > 200);
   const distToBall = Math.hypot(ball.x - gk.x, ball.y - gk.y);
-  if (!ball.owner && towardGoal && distToBall < CONFIG.AI.diveRange) {
+  if (!ball.owner && towardGoal && distToBall < CONFIG.AI.diveRange * keeperMul) {
     const t = Math.abs((lineX - ball.x) / (ball.vx || 1));
     const interceptY = ball.y + ball.vy * Math.min(t, 0.6);
     if (Math.abs(interceptY - ownGoal.cy) < CONFIG.GOAL.width / 2 + 30) {
@@ -82,8 +85,8 @@ function updateKeeper(world, gk, dt) {
       const dx = lineX - gk.x;
       const dy = interceptY - gk.y;
       const len = Math.hypot(dx, dy) || 1;
-      gk.vx = (dx / len) * CONFIG.AI.diveSpeed;
-      gk.vy = (dy / len) * CONFIG.AI.diveSpeed;
+      gk.vx = (dx / len) * CONFIG.AI.diveSpeed * keeperMul;
+      gk.vy = (dy / len) * CONFIG.AI.diveSpeed * keeperMul;
       return;
     }
   }
@@ -108,6 +111,8 @@ function updateKeeper(world, gk, dt) {
 function updateAway(world, p, dt) {
   const ball = world.ball;
   const carrier = ball.owner;
+  // Difficulty tuning, away side only: movement speed, press radii, shot range/power.
+  const diff = difficultyOf(world);
   if (carrier && carrier.team === 'away' && carrier === p) {
     // We have the ball: dribble at the home goal, shoot when close, pass when pressed.
     const goal = PITCH.goals.home;
@@ -117,9 +122,9 @@ function updateAway(world, p, dt) {
       if (q.team !== 'home') continue;
       nearestFoe = Math.min(nearestFoe, Math.hypot(q.x - p.x, q.y - p.y));
     }
-    if (distGoal < CONFIG.AI.shootRange) {
+    if (distGoal < CONFIG.AI.shootRange * diff.shootRange) {
       const cornerY = goal.cy + (p.y > goal.cy ? -1 : 1) * (CONFIG.GOAL.width / 2 - 18);
-      kickBall(world, p, goal.cx - 10, cornerY, CONFIG.SHOT.power + world.rng() * 120, {
+      kickBall(world, p, goal.cx - 10, cornerY, (CONFIG.SHOT.power + world.rng() * 120) * diff.awayShot, {
         arc: CONFIG.SHOT.arc,
         shot: true,
       });
@@ -133,7 +138,7 @@ function updateAway(world, p, dt) {
         return;
       }
     }
-    moveToward(world, p, goal.cx, goal.cy + (p.y - goal.cy) * 0.4, 0.95, dt, distGoal > 420);
+    moveToward(world, p, goal.cx, goal.cy + (p.y - goal.cy) * 0.4, 0.95 * diff.awaySpeed, dt, distGoal > 420);
     return;
   }
   // No ball: press. The closest away player hunts the carrier, the second closes in too.
@@ -143,13 +148,13 @@ function updateAway(world, p, dt) {
     if (q.team !== 'away' || q.role === 'GK') continue;
     if (Math.hypot(ball.x - q.x, ball.y - q.y) < distBall) pressRank += 1;
   }
-  if (pressRank === 0 && distBall < CONFIG.AI.pressRadius * 1.6) {
-    moveToward(world, p, ball.x, ball.y, 1.0, dt, distBall > 130);
-  } else if (pressRank === 1 && distBall < CONFIG.AI.secondPressRadius) {
-    moveToward(world, p, ball.x, ball.y, 0.95, dt, false);
+  if (pressRank === 0 && distBall < CONFIG.AI.pressRadius * diff.press * 1.6) {
+    moveToward(world, p, ball.x, ball.y, 1.0 * diff.awaySpeed, dt, distBall > 130);
+  } else if (pressRank === 1 && distBall < CONFIG.AI.secondPressRadius * diff.press) {
+    moveToward(world, p, ball.x, ball.y, 0.95 * diff.awaySpeed, dt, false);
   } else {
     const t = anchorTarget(world, p);
-    moveToward(world, p, t.x, t.y, 0.7, dt, false);
+    moveToward(world, p, t.x, t.y, 0.7 * diff.awaySpeed, dt, false);
   }
   clampToPitch(p);
 }

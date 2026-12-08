@@ -1,3 +1,5 @@
+import { DIFFICULTY, TITLE_BUTTONS, difficultyOf } from './config.js';
+
 // render.js — semua gambar Derby Lumpur Tarkam.
 // Satu tugas: world + ctx masuk, piksel keluar. Menggambar pitch hijau
 // bergaris + marking putih lengkap, patch lumpur + jejak slide, gawang,
@@ -414,6 +416,17 @@ export function render(world, ctx) {
   text(`DESA A  ${score.home} – ${score.away}  DESA B`, 640, 33, 26, '#ffffff', 'center');
   text(`SEMI-FINAL TARKAM  •  ${clockText(world.time == null ? 120 : world.time)}  •  BABAK ${world.half || 1}`, 640, 53, 14, '#facc15', 'center');
 
+  // Tag difficulty kecil di kanan scoreboard (x 948-1036, y 12-56): scoreboard
+  // berakhir x=940, ad boards mulai y=72 — pill ini tidak menabrak keduanya.
+  ctx.fillStyle = 'rgba(8,12,22,0.88)';
+  roundRect(948, 12, 88, 44, 10);
+  ctx.fill();
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 2;
+  roundRect(948, 12, 88, 44, 10);
+  ctx.stroke();
+  text(difficultyOf(world).label, 992, 41, 17, '#facc15', 'center');
+
   // ---------- HUD bawah: stamina, shape, rantai, ticker, kontrol ----------
   ctx.fillStyle = 'rgba(8,12,22,0.86)';
   roundRect(8, 668, 1264, 48, 10);
@@ -516,9 +529,23 @@ export function render(world, ctx) {
     text('Sprint di lumpur menguras stamina 2x — sliding tackle tinggalkan jejak.', 640, 326, 16, '#e2e8f0', 'center');
     text('WASD / Panah gerak  •  X umpan  •  SPASI tahan = charge tembakan', 640, 372, 16, '#ffffff', 'center');
     text('SHIFT sprint  •  C sliding tackle  •  P jeda', 640, 398, 16, '#ffffff', 'center');
+    // Pilih kesulitan: caption kecil + 3 tombol (TITLE_BUTTONS, config.js).
+    text('PILIH KESULITAN — tekan 1/2/3 atau klik', 640, 413, 12, '#fde68a', 'center');
+    for (const btn of TITLE_BUTTONS) {
+      const diff = DIFFICULTY[btn.difficulty];
+      const selected = difficultyOf(world) === diff;
+      ctx.fillStyle = selected ? '#facc15' : 'rgba(10,14,26,0.85)';
+      roundRect(btn.x, btn.y, btn.w, btn.h, 9);
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      roundRect(btn.x, btn.y, btn.w, btn.h, 9);
+      ctx.stroke();
+      text(`${diff.key} • ${diff.label}`, btn.x + btn.w / 2, btn.y + 24, 16, selected ? '#1c1917' : '#facc15', 'center');
+    }
     const blink = Math.floor(elapsed * 2) % 2 === 0;
-    if (blink) text('Tekan ENTER atau klik untuk KICKOFF', 640, 452, 22, '#facc15', 'center');
-    text('Laga 5v5 lengkap — umpan, pressing, tembakan, stamina — di tengah hujan dan lumpur, dan penonton meletup.', 640, 508, 13, '#94a3b8', 'center');
+    if (blink) text('Tekan ENTER atau klik untuk KICKOFF', 640, 490, 22, '#facc15', 'center');
+    text('Laga 5v5 lengkap — umpan, pressing, tembakan, stamina — di tengah hujan dan lumpur, dan penonton meletup.', 640, 524, 13, '#94a3b8', 'center');
   } else if (world.phase === 'paused') {
     panel(440, 240, 400, 190);
     textOutlined('JEDA', 640, 310, 48, '#ffffff', 'center');

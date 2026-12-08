@@ -73,6 +73,7 @@ export function stageShot(world, shotName) {
     // MOMEN GOAL: bola melewati garis gawang kanan, banner GOOOL!, confetti,
     // semburan lumpur, segitiga tergambar, shape meter, scoreboard, ticker.
     world.phase = 'goal';
+    world.difficulty = 'pro';
     world.score = { home: 2, away: 1 };
     world.time = 47;
     world.half = 1;
@@ -163,6 +164,7 @@ export function stageShot(world, shotName) {
   if (name === 'play') {
     // LIVE PLAY: segitiga digambar, rantai 3/5, stamina bar, hujan, lumpur, crowd.
     world.phase = 'play';
+    world.difficulty = 'pro';
     world.score = { home: 1, away: 1 };
     world.time = 74;
     world.half = 1;
@@ -211,6 +213,7 @@ export function stageShot(world, shotName) {
   if (name === 'end') {
     // FULL TIME + stats di atas pitch.
     world.phase = 'fulltime';
+    world.difficulty = 'pro';
     world.score = { home: 3, away: 2 };
     world.time = 0;
     world.half = 1;
@@ -234,8 +237,32 @@ export function stageShot(world, shotName) {
     return { phase: world.phase };
   }
 
+  if (name === 'title') {
+    // TITLE: panel judul + tombol difficulty di atas pitch, skor 0-0, bola
+    // di tengah (owner MF home), ticker sambutan, tag HUD PRO.
+    world.phase = 'title';
+    world.difficulty = 'pro';
+    world.score = { home: 0, away: 0 };
+    world.time = 120;
+    world.half = 1;
+    world.elapsed = 0;
+    world.passChain.count = 0;
+    world.passChain.best = 0;
+    world.passChain.triangleCount = 0;
+    world.passChain.risingReady = false;
+    world.goalBanner = { active: false, text: '', t: 0 };
+    world.triangle = null;
+    world.triangleFlash = 0;
+    placePlayers(world, FORMATION_HOME, FORMATION_AWAY);
+    setBall(world, 640, 360, findPlayer(world, 'home', 'MF'), 0, 0, 0);
+    pushTicker(world, 'Selamat datang di Derby Lumpur Tarkam — hujan senja, lapangan becek, dua desa bertarung!');
+    computeShape(world);
+    return { phase: world.phase };
+  }
+
   // Nama tak dikenal: kembali ke title.
   world.phase = 'title';
+  world.difficulty = 'pro';
   world.time = 120;
   world.elapsed = 0;
   placePlayers(world, FORMATION_HOME, FORMATION_AWAY);

@@ -1,6 +1,9 @@
 // Stamina: sprinting drains it (twice as fast in mud), resting regenerates it. The numbers
 // live in CONFIG.STAMINA; this module is the only place that mutates p.stamina.
-import { CONFIG } from './config.js';
+// Difficulty tuning (config.js DIFFICULTY, via difficultyOf): the mud stamina multiplier
+// comes from the level (mudStamina), and the human player's sprint drain is scaled by
+// staminaDrain. PRO matches the old numbers exactly (mud 2x, drain 1x).
+import { CONFIG, difficultyOf } from './config.js';
 
 export const STAMINA = {
   sprintDrain: CONFIG.STAMINA.sprintDrain,
@@ -25,7 +28,14 @@ export function regenStamina(p, dt) {
   return p.stamina - before;
 }
 
-/** Sprint cost for `dt` seconds, doubled when the player is standing in mud. */
-export function sprintCost(dt, inMud) {
-  return STAMINA.sprintDrain * (inMud ? STAMINA.mudMultiplier : 1) * dt;
+/**
+ * Sprint cost for `dt` seconds. Mud multiplies the cost by the difficulty's mudStamina
+ * (PRO 2x, as before); when `isHuman` is true the human player's drain is additionally
+ * scaled by the difficulty's staminaDrain. AI sprinters pass no `world`/human flag and
+ * keep the PRO mud cost. `world` may be omitted → PRO baseline.
+ */
+export function sprintCost(dt, inMud, world, isHuman = false) {
+  const diff = difficultyOf(world);
+  const drain = STAMINA.sprintDrain * (inMud ? diff.mudStamina : 1) * (isHuman ? diff.staminaDrain : 1);
+  return drain * dt;
 }
