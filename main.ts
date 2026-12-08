@@ -1,3 +1,13 @@
+// Derby Lumpur Tarkam — a complete 5v5 tarkam football match in the evening rain
+// (best-soccer-game-20261207-1600). DESA A meets DESA B in the Tarkam semi-final on a
+// waterlogged village pitch: pass triangles drawn on the grass, a live shape meter,
+// a five-pass chain that charges a rising shot, and mud that drains sprint stamina
+// twice as fast, while the village crowd erupts at every goal. This entrypoint is the
+// kit's hand-in program: it copies game/ and screenshots/ beside it to /output and
+// writes /output/dossier.json with the vendored make.fun library. Serve locally with
+// `node serve.ts`, then open http://localhost:8080; hand it in with
+// `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`.
+//
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
