@@ -1,7 +1,7 @@
 // render.js — semua gambar Derby Lumpur Tarkam.
 // Satu tugas: world + ctx masuk, piksel keluar. Menggambar pitch hijau
 // bergaris + marking putih lengkap, patch lumpur + jejak slide, gawang,
-// ad boards fiktif, pemain lingkaran bernomor + nama, bola (terbaca saat
+// ad boards fiktif, figur pemain humanoid + nama, bola (terbaca saat
 // cepat, dengan z/arc), garis segitiga one-touch, HUD lengkap (scoreboard,
 // stamina, shape meter, kotak progres rantai 5, ticker, kontrol), hujan +
 // riak, crowd dot + confetti, banner GOOOL!, title screen TERANG (pitch
@@ -242,27 +242,77 @@ export function render(world, ctx) {
     textOutlined('+TRIANGLE', gx, topY - 16, 20, '#facc15', 'center');
   }
 
-  // ---------- pemain ----------
+  // ---------- pemain: figur humanoid sederhana (kepala + badan + kaki) ----------
+  // Figur ~37 px di canvas 1280x720 (~25 px di fit 1024) — kepala + badan +
+  // kaki, kit dua warna kontras + nomor di badan, bayangan di bawah kaki,
+  // ring seleksi + label nama di pemain aktif, kiper warna mencolok yang
+  // diving (p.diving) / sliding (p.sliding) digambar rebah searah gerak.
   const controlledId = world.controlledId || world.activePlayerId;
-  for (const p of players) {
-    const kit = p.role === 'GK' ? (p.team === 'home' ? KIT.homeGK : KIT.awayGK) : (p.team === 'home' ? KIT.home : KIT.away);
+  const SKIN = '#e8b88a';
+  const HAIR = '#2f2320';
+  const SOCKS = '#1f2937';
+  const SHOES = '#111827';
+  function drawFigure(p, kit) {
+    // Bayangan di bawah kaki (tidak ikut rotasi).
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 13, 14, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 14, p.diving || p.sliding ? 16 : 13, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.save();
+    ctx.translate(p.x, p.y - 5);
+    let rot = 0;
+    if ((p.diving || p.sliding) && Math.hypot(p.vx || 0, p.vy || 0) > 30) {
+      rot = Math.atan2(p.vy, p.vx) + Math.PI / 2;
+    } else if (p.diving || p.sliding) {
+      rot = p.team === 'home' ? -Math.PI / 2 : Math.PI / 2;
+    }
+    ctx.rotate(rot);
+    // Lengan (di belakang badan).
+    ctx.strokeStyle = kit.body;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    line(-9, -4, -13, 5);
+    line(9, -4, 13, 5);
+    // Kaki + sepatu.
+    ctx.fillStyle = SOCKS;
+    ctx.fillRect(-6.5, 8, 4.5, 9);
+    ctx.fillRect(2, 8, 4.5, 9);
+    ctx.fillStyle = SHOES;
+    ctx.fillRect(-7.5, 16, 6, 3);
+    ctx.fillRect(1.5, 16, 6, 3);
+    // Badan (jersey) + garis trim + nomor.
+    ctx.fillStyle = kit.body;
+    roundRect(-10, -6, 20, 15, 5);
+    ctx.fill();
+    ctx.fillStyle = kit.trim;
+    ctx.fillRect(-10, 4, 20, 2.5);
+    text(String(p.number || ''), 0, 5, 11, kit.number, 'center');
+    // Kepala + rambut.
+    ctx.fillStyle = SKIN;
+    ctx.beginPath();
+    ctx.arc(0, -12, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = HAIR;
+    ctx.beginPath();
+    ctx.arc(0, -12.5, 5.5, Math.PI, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (const p of players) {
+    const kit = p.role === 'GK' ? (p.team === 'home' ? KIT.homeGK : KIT.awayGK) : (p.team === 'home' ? KIT.home : KIT.away);
     if (p.id === controlledId && world.phase === 'play') {
       ctx.save();
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 21, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y - 5, 23, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y - 31);
-      ctx.lineTo(p.x - 6, p.y - 41);
-      ctx.lineTo(p.x + 6, p.y - 41);
+      ctx.moveTo(p.x, p.y - 27);
+      ctx.lineTo(p.x - 6, p.y - 37);
+      ctx.lineTo(p.x + 6, p.y - 37);
       ctx.closePath();
       ctx.fillStyle = '#ffffff';
       ctx.fill();
@@ -271,19 +321,10 @@ export function render(world, ctx) {
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y - 5, 20, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = kit.body;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = kit.trim;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 14, 0, Math.PI * 2);
-    ctx.stroke();
-    text(String(p.number || ''), p.x, p.y + 4.5, 13, kit.number, 'center');
+    drawFigure(p, kit);
     if (p.name) textOutlined(p.name, p.x, p.y + 29, 10, '#ffffff', 'center', '600');
   }
 
@@ -422,14 +463,16 @@ export function render(world, ctx) {
   const elapsed = typeof world.elapsed === 'number' ? world.elapsed : 0;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(16, 703, 830, 12);
+  ctx.rect(16, 703, 800, 12);
   ctx.clip();
   const tickerText = `▶ ${ticker}`;
   const tw = ctx.measureText(tickerText).width;
   const offset = (elapsed * 42) % (tw + 240);
-  text(tickerText, 846 - offset, 714, 13, '#fde68a', 'left', '600');
+  text(tickerText, 816 - offset, 714, 13, '#fde68a', 'left', '600');
   ctx.restore();
-  text('WASD • X umpan • SPASI tembak • SHIFT sprint • C tackle • P jeda', 1264, 714, 12, '#94a3b8', 'right', '600');
+  // Baris kontrol: huruf lebih kecil + margin kanan 24 px dari tepi frame
+  // supaya tidak terpotong di tepi (dulu rata kanan di 1264, 12 px).
+  text('WASD • X umpan • SPASI tembak • SHIFT sprint • C tackle • P jeda', 1256, 714, 11, '#94a3b8', 'right', '600');
 
   // ---------- banner GOOOL! + REPLAY ----------
   const banner = world.goalBanner || { active: false, text: '', t: 0 };

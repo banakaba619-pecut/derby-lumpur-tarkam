@@ -103,6 +103,34 @@ export function stageShot(world, shotName) {
       df.x = 830;
       df.y = 250;
     }
+    // Zona banner GOOOL! (teks pencetak gol + skor + REPLAY, x 430-900,
+    // y 220-445) harus bersih dari figur pemain — kalau tidak, label nama
+    // tertutup teks skor (dulu: "Fajar" tertutup "DESA B").
+    const fajar = findPlayer(world, 'away', 'MF');
+    if (fajar) {
+      fajar.x = 640;
+      fajar.y = 540;
+    }
+    const hendra = findPlayer(world, 'away', 'FW');
+    if (hendra) {
+      hendra.x = 560;
+      hendra.y = 170;
+    }
+    // Eko (bek #6) berdiri tepat di bawah label +TRIANGLE — geser supaya
+    // kepala figur tidak menyentuh label.
+    const eko = (world.players || []).find((p) => p.team === 'away' && p.role === 'DF' && p.number === 6);
+    if (eko) {
+      eko.x = 1020;
+      eko.y = 170;
+    }
+    // Kiper Andi diving ke arah bola yang melewati garis gawang.
+    const awayGk = findPlayer(world, 'away', 'GK');
+    if (awayGk) {
+      awayGk.diving = true;
+      awayGk.diveT = 0.45;
+      awayGk.vx = 320;
+      awayGk.vy = 70;
+    }
     setBall(world, 1204, 356, null, 130, -20, 26);
     // Segitiga yang baru tercipta sebelum gol — digambar render.js.
     world.triangle = {
