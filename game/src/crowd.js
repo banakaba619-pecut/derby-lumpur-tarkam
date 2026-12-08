@@ -10,6 +10,7 @@ const CROWD_COLORS = [
   '#3b82f6', '#a855f7', '#ec4899', '#f8fafc', '#fb923c',
 ];
 const CONFETTI_COLORS = ['#facc15', '#f43f5e', '#22c55e', '#3b82f6', '#ec4899', '#f8fafc', '#fb923c'];
+const SKIN_TONES = ['#e8b88a', '#c98d5f', '#8d5a3b', '#f0c8a0'];
 
 /**
  * Bangun tribun: ~340 dot penonton + kolam confetti kosong.
@@ -28,6 +29,8 @@ export function createCrowd(rng) {
           baseY: y,
           r: 3.5 + rand() * 2,
           color: CROWD_COLORS[Math.floor(rand() * CROWD_COLORS.length)],
+          skin: SKIN_TONES[Math.floor(rand() * SKIN_TONES.length)],
+          cheer: rand() < 0.55,
           phase: rand() * Math.PI * 2,
         });
       }
@@ -42,6 +45,8 @@ export function createCrowd(rng) {
           baseY: y,
           r: 3.5 + rand() * 2,
           color: CROWD_COLORS[Math.floor(rand() * CROWD_COLORS.length)],
+          skin: SKIN_TONES[Math.floor(rand() * SKIN_TONES.length)],
+          cheer: rand() < 0.55,
           phase: rand() * Math.PI * 2,
         });
       }

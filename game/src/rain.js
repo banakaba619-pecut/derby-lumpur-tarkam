@@ -6,11 +6,15 @@ import { PITCH } from './pitch.js';
 export function createRain(world) {
   const drops = [];
   for (let i = 0; i < CONFIG.RAIN.dropCount; i += 1) {
+    const heavy = world.rng() < 0.12; // segelintir streak lebat yang lebih panjang
     drops.push({
       x: world.rng() * CONFIG.W,
       y: world.rng() * CONFIG.H,
-      len: 10 + world.rng() * 10,
+      len: heavy ? 22 + world.rng() * 10 : 10 + world.rng() * 10,
       speed: CONFIG.RAIN.speedMin + world.rng() * (CONFIG.RAIN.speedMax - CONFIG.RAIN.speedMin),
+      a: 0.28 + world.rng() * 0.45,
+      w: heavy ? 2 : 1 + world.rng() * 0.9,
+      drift: 0.2 + world.rng() * 0.22,
     });
   }
   world.rain.drops = drops;
@@ -24,7 +28,7 @@ export function updateRain(world, dt) {
   for (let i = 0; i < drops.length; i += 1) {
     const d = drops[i];
     d.y += d.speed * dt;
-    d.x -= d.speed * CONFIG.RAIN.slant * dt;
+    d.x -= d.speed * (d.drift == null ? CONFIG.RAIN.slant : d.drift) * dt;
     if (d.y > CONFIG.H + 20 || d.x < -20) {
       d.y = -20 - world.rng() * 40;
       d.x = world.rng() * (CONFIG.W + 120);

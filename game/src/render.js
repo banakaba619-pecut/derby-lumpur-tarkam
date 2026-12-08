@@ -1,4 +1,5 @@
 import { DIFFICULTY, TITLE_BUTTONS, difficultyOf } from './config.js';
+import { mulberry32 } from './random.js';
 
 // render.js — semua gambar Derby Lumpur Tarkam.
 // Satu tugas: world + ctx masuk, piksel keluar. Menggambar pitch hijau
@@ -31,6 +32,45 @@ const KIT = {
 function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
 }
+
+/** Hash deterministik 0-1 dari satu angka — untuk variasi visual tanpa RNG. */
+function hash01(n) {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** Jalur pentagon beraturan (pola bola sepak klasik). */
+function pentagonPath(c, cx, cy, r, rot) {
+  c.beginPath();
+  for (let i = 0; i < 5; i += 1) {
+    const a = rot + (i * 2 * Math.PI) / 5 - Math.PI / 2;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) c.moveTo(px, py);
+    else c.lineTo(px, py);
+  }
+  c.closePath();
+}
+
+/** Bintik rumput seeded (sekali per world, dari seed — byte-identical tiap run). */
+function grassSpecks(world) {
+  if (world._grassSpecks) return world._grassSpecks;
+  const rng = mulberry32(((world.seed || 7) * 2654435761 + 97) | 0);
+  const arr = [];
+  for (let i = 0; i < 420; i += 1) {
+    arr.push({
+      x: PITCH.x + rng() * PITCH.w,
+      y: PITCH.y + rng() * PITCH.h,
+      r: 0.8 + rng() * 1.6,
+      a: 0.05 + rng() * 0.09,
+      light: rng() < 0.5,
+    });
+  }
+  world._grassSpecks = arr;
+  return arr;
+}
+
+const SKIN_TONES = ['#e8b88a', '#c98d5f', '#8d5a3b', '#f0c8a0'];
 
 function clockText(seconds) {
   const s = Math.max(0, Math.ceil(seconds));
@@ -94,20 +134,63 @@ export function render(world, ctx) {
   ctx.fillRect(0, 0, W, H);
 
   const crowd = world.crowd || { dots: [], eruption: 0, confetti: [] };
+  const elapsed0 = typeof world.elapsed === 'number' ? world.elapsed : 0;
+  const eruption = typeof crowd.eruption === 'number' ? crowd.eruption : 0;
+  // Figur penonton kecil (~11 px): kepala + badan + lengan. Dot dari
+  // match.js tak punya skin/cheer/phase — diturunkan dari hash posisi
+  // (deterministik, sama di tiap run). Digambar SEBELUM HUD, jadi
+  // scoreboard/HUD menutup figur yang berada di belakangnya, bukan sebaliknya.
   for (const dot of crowd.dots || []) {
-    ctx.fillStyle = dot.color || '#f4f1e6';
+    const px = dot.x || 0;
+    const py = dot.y || 0;
+    const phase = typeof dot.phase === 'number' ? dot.phase : (px * 0.013 + py * 0.029) % (Math.PI * 2);
+    const skin = dot.skin || SKIN_TONES[Math.floor(hash01(px * 3.7 + py * 9.1) * SKIN_TONES.length)];
+    const cheer = typeof dot.cheer === 'boolean' ? dot.cheer : hash01(px * 7.3 + py * 1.7) < 0.55;
+    const s = clamp(((typeof dot.r === 'number' ? dot.r : 4.5) / 4.5), 0.8, 1.25);
+    const sway = Math.sin(elapsed0 * 2.2 + phase) * 1.6;
+    const wave = Math.sin(elapsed0 * 3 + phase) * 0.4;
+    const x = px + sway;
+    const y = py;
+    const shirt = dot.color || '#f4f1e6';
+    const shoulderY = y - 1.5 * s;
+    const armsUp = eruption > 0.25 && cheer;
+    // Lengan (di belakang badan).
+    ctx.strokeStyle = shirt;
+    ctx.lineWidth = 1.6 * s;
+    ctx.lineCap = 'round';
+    if (armsUp) {
+      line(x - 2.6 * s, shoulderY, x - 4.8 * s, shoulderY - 4.6 * s + wave * 1.5);
+      line(x + 2.6 * s, shoulderY, x + 4.8 * s, shoulderY - 4.6 * s - wave * 1.5);
+    } else {
+      line(x - 2.6 * s, shoulderY, x - 4.4 * s, shoulderY + 3.4 * s + wave);
+      line(x + 2.6 * s, shoulderY, x + 4.4 * s, shoulderY + 3.4 * s - wave);
+    }
+    // Badan (baju warna-warni).
+    ctx.fillStyle = shirt;
+    roundRect(x - 2.8 * s, y - 2 * s, 5.6 * s, 6.5 * s, 2 * s);
+    ctx.fill();
+    // Kepala + rambut.
+    ctx.fillStyle = skin;
     ctx.beginPath();
-    ctx.arc(dot.x, dot.y, typeof dot.r === 'number' ? dot.r : 4, 0, Math.PI * 2);
+    ctx.arc(x, y - 4.2 * s, 2.3 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2f2320';
+    ctx.beginPath();
+    ctx.arc(x, y - 4.7 * s, 2.1 * s, Math.PI, 0);
     ctx.fill();
   }
 
-  // ---------- ad boards fiktif ----------
+  // ---------- ad boards fiktif (warna + strip aksen bervariasi per papan) ----------
+  const AD_BG = ['#f8fafc', '#fde68a', '#bfdbfe', '#fecaca', '#bbf7d0'];
+  const AD_ACCENT = ['#dc2626', '#2563eb', '#ca8a04', '#059669', '#7c3aed'];
   function adStrip(y, h) {
     const bw = PITCH.w / ADS.length;
     for (let i = 0; i < ADS.length; i += 1) {
       const x = PITCH.x + i * bw;
-      ctx.fillStyle = i % 2 === 0 ? '#f8fafc' : '#fde68a';
+      ctx.fillStyle = AD_BG[i % AD_BG.length];
       ctx.fillRect(x + 2, y, bw - 4, h);
+      ctx.fillStyle = AD_ACCENT[i % AD_ACCENT.length];
+      ctx.fillRect(x + 2, y, bw - 4, 3);
       ctx.strokeStyle = '#1e293b';
       ctx.lineWidth = 1;
       ctx.strokeRect(x + 2, y, bw - 4, h);
@@ -117,15 +200,26 @@ export function render(world, ctx) {
   adStrip(72, 22);
   adStrip(626, 22);
 
-  // ---------- pitch hijau bergaris ----------
+  // ---------- pitch hijau bergaris (stripes tegas + bintik rumput seeded) ----------
   const stripeW = PITCH.w / 10;
   for (let i = 0; i < 10; i += 1) {
     ctx.fillStyle = i % 2 === 0 ? '#3f8f3a' : '#378233';
     ctx.fillRect(PITCH.x + i * stripeW, PITCH.y, stripeW + 1, PITCH.h);
   }
+  ctx.strokeStyle = 'rgba(0,0,0,0.10)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 10; i += 1) line(PITCH.x + i * stripeW, PITCH.y, PITCH.x + i * stripeW, PITCH.y + PITCH.h);
+  for (const sp of grassSpecks(world)) {
+    ctx.fillStyle = sp.light ? `rgba(255,255,255,${sp.a})` : `rgba(0,0,0,${sp.a})`;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // Patch lumpur + genangan di bawah marking agar marking tetap terbaca.
+  // Tekstur: bintik gelap/terang seeded per patch, kilau genangan, dan riak
+  // hujan kecil di atas genangan (radius dari elapsed — deterministik).
   const mud = world.mud || { patches: [], trails: [] };
-  for (const p of mud.patches || []) {
+  (mud.patches || []).forEach((p, pi) => {
     ctx.fillStyle = 'rgba(107,74,47,0.85)';
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, p.r, p.r * 0.62, 0, 0, Math.PI * 2);
@@ -134,11 +228,45 @@ export function render(world, ctx) {
     ctx.beginPath();
     ctx.ellipse(p.x - p.r * 0.2, p.y + p.r * 0.12, p.r * 0.55, p.r * 0.32, 0, 0, Math.PI * 2);
     ctx.fill();
+    // Bintik lumpur seeded (hash dari indeks patch — tetap di tiap run).
+    for (let k = 0; k < 7; k += 1) {
+      const ha = hash01(pi * 31 + k * 7 + 1);
+      const hb = hash01(pi * 17 + k * 13 + 5);
+      const ox = (ha - 0.5) * p.r * 1.5;
+      const oy = (hb - 0.5) * p.r * 0.9;
+      ctx.fillStyle = k % 2 === 0 ? 'rgba(60,38,20,0.5)' : 'rgba(150,110,70,0.45)';
+      ctx.beginPath();
+      ctx.arc(p.x + ox, p.y + oy, 1.5 + hb * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Kilau genangan: elips biru muda + streak putih (pantul senja).
     ctx.fillStyle = 'rgba(147,197,253,0.25)';
     ctx.beginPath();
     ctx.ellipse(p.x + p.r * 0.25, p.y - p.r * 0.15, p.r * 0.35, p.r * 0.18, 0, 0, Math.PI * 2);
     ctx.fill();
-  }
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(p.x + p.r * 0.2, p.y - p.r * 0.18, p.r * 0.22, p.r * 0.07, -0.3, 0.3, Math.PI - 0.6);
+    ctx.stroke();
+    // Riak hujan di genangan: 2 cincin membesar, terpotong bentuk patch.
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.r * 0.9, p.r * 0.56, 0, 0, Math.PI * 2);
+    ctx.clip();
+    for (let k = 0; k < 2; k += 1) {
+      const cyc = (elapsed0 * 0.35 + pi * 0.37 + k * 0.5) % 1;
+      const rr = 4 + cyc * (p.r * 0.45);
+      const rx = p.x + (hash01(pi * 7 + k * 3 + 2) - 0.5) * p.r;
+      const ry = p.y + (hash01(pi * 11 + k * 5 + 8) - 0.5) * p.r * 0.6;
+      ctx.strokeStyle = `rgba(190,205,255,${(0.5 * (1 - cyc)).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, rr, rr * 0.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
   for (const t of mud.trails || []) {
     ctx.save();
     ctx.translate(t.x, t.y);
@@ -179,22 +307,85 @@ export function render(world, ctx) {
     ctx.stroke();
   }
 
-  // ---------- gawang + jaring ----------
+  // ---------- gawang: tiang tebal + mistar + jaring berdimensi ----------
+  // Mulut gawang TIDAK berubah (garis gol x=70 / x=1210, y 275-445) —
+  // hanya gambarnya: tiang bundar ber-shading di kedua ujung mulut, mistar
+  // (bar tebal bergradasi) sepanjang garis gol, kotak jaring sedalam 26 px
+  // dengan mesh + panel belakang yang melengkung saat bola menekan jaring.
+  const wb = world.ball || { x: CX, y: CY };
   for (const side of [0, 1]) {
     const left = side === 0;
-    const gx = left ? PITCH.x - GOAL.depth : PITCH.x + PITCH.w;
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fillRect(gx, GOAL.top, GOAL.depth, GOAL.bottom - GOAL.top);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(gx, GOAL.top, GOAL.depth, GOAL.bottom - GOAL.top);
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    const lineX = left ? PITCH.x : PITCH.x + PITCH.w;
+    const backX = left ? PITCH.x - GOAL.depth : PITCH.x + PITCH.w + GOAL.depth;
+    const dir = left ? -1 : 1;
+    const x0 = Math.min(lineX, backX);
+    // Bayangan kotak jaring di tanah.
+    ctx.fillStyle = 'rgba(0,0,0,0.30)';
+    ctx.fillRect(x0 + 2, GOAL.top + 3, GOAL.depth, GOAL.bottom - GOAL.top);
+    // Isi jaring: gradasi (terang di garis gol, lebih pekat ke belakang).
+    const netGrad = ctx.createLinearGradient(lineX, 0, backX, 0);
+    netGrad.addColorStop(0, 'rgba(255,255,255,0.10)');
+    netGrad.addColorStop(1, 'rgba(226,232,240,0.30)');
+    ctx.fillStyle = netGrad;
+    ctx.fillRect(x0, GOAL.top, GOAL.depth, GOAL.bottom - GOAL.top);
+    // Mesh jaring: garis horizontal + vertikal + diagonal tipis.
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1;
-    for (let gy = GOAL.top + 16; gy < GOAL.bottom; gy += 16) line(gx, gy, gx + GOAL.depth, gy);
-    for (let gxx = gx + 8; gxx < gx + GOAL.depth; gxx += 8) line(gxx, GOAL.top, gxx, GOAL.bottom);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(left ? PITCH.x - 3 : PITCH.x + PITCH.w - 3, GOAL.top - 3, 6, 6);
-    ctx.fillRect(left ? PITCH.x - 3 : PITCH.x + PITCH.w - 3, GOAL.bottom - 3, 6, 6);
+    for (let gy = GOAL.top + 12; gy < GOAL.bottom; gy += 12) line(x0, gy, x0 + GOAL.depth, gy);
+    for (let i = 1; i < 4; i += 1) {
+      const nx = lineX + dir * (GOAL.depth * i / 4);
+      line(nx, GOAL.top, nx, GOAL.bottom);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.26)';
+    for (let gy = GOAL.top; gy < GOAL.bottom; gy += 24) {
+      line(lineX, gy, backX, gy + 24);
+      line(lineX, gy + 24, backX, gy);
+    }
+    // Panel belakang jaring: melengkung keluar saat bola menekan jaring.
+    const bulge = left
+      ? clamp(PITCH.x - wb.x, 0, 16)
+      : clamp(wb.x - (PITCH.x + PITCH.w), 0, 16);
+    const bulgeY = clamp(wb.y, GOAL.top + 12, GOAL.bottom - 12);
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(backX, GOAL.top);
+    if (bulge > 0.5) ctx.quadraticCurveTo(backX + dir * bulge, bulgeY, backX, GOAL.bottom);
+    else ctx.lineTo(backX, GOAL.bottom);
+    ctx.stroke();
+    // Sisi atas + bawah kotak jaring.
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 1.5;
+    line(lineX, GOAL.top, backX, GOAL.top);
+    line(lineX, GOAL.bottom, backX, GOAL.bottom);
+    // Mistar: bar tebal bergradasi sepanjang garis gol (silinder putih).
+    const barGrad = ctx.createLinearGradient(lineX - 3.5, 0, lineX + 3.5, 0);
+    barGrad.addColorStop(0, '#ffffff');
+    barGrad.addColorStop(0.45, '#f1f5f9');
+    barGrad.addColorStop(1, '#94a3b8');
+    ctx.fillStyle = barGrad;
+    roundRect(lineX - 3.5, GOAL.top - 2, 7, GOAL.bottom - GOAL.top + 4, 3.5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15,23,42,0.55)';
+    ctx.lineWidth = 1;
+    roundRect(lineX - 3.5, GOAL.top - 2, 7, GOAL.bottom - GOAL.top + 4, 3.5);
+    ctx.stroke();
+    // Tiang: bundar tebal di kedua ujung mulut, highlight + bayangan.
+    for (const py of [GOAL.top, GOAL.bottom]) {
+      const postGrad = ctx.createRadialGradient(lineX - 2, py - 2, 1, lineX, py, 6.5);
+      postGrad.addColorStop(0, '#ffffff');
+      postGrad.addColorStop(0.6, '#e2e8f0');
+      postGrad.addColorStop(1, '#64748b');
+      ctx.fillStyle = postGrad;
+      ctx.beginPath();
+      ctx.arc(lineX, py, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(15,23,42,0.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(lineX, py, 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   // ---------- garis segitiga one-touch ----------
@@ -330,41 +521,118 @@ export function render(world, ctx) {
     if (p.name) textOutlined(p.name, p.x, p.y + 29, 10, '#ffffff', 'center', '600');
   }
 
-  // ---------- bola (terbaca saat cepat, dengan z/arc) ----------
+  // ---------- bola sepak berpola (terbaca di rumput & lumpur, saat cepat) ----------
+  // Putih + pentagon hitam di tengah + potongan hitam di tepi, shading di
+  // satu sisi, outline gelap, bayangan elips di rumput, jejak gerak saat
+  // melaju cepat, dan busur lintasan putus-putus saat bola naik (rising).
   const speed = Math.hypot(ball.vx || 0, ball.vy || 0);
   const bx = ball.x;
   const by = ball.y - (ball.z || 0);
-  if (speed > 420) {
+  const ballSpin = ((ball.x * 0.021 + ball.y * 0.013) % (Math.PI * 2));
+  if (speed > 380) {
+    // Garis gerak + 3 lingkaran memudar di belakang bola.
+    const ux = ball.vx / speed;
+    const uy = ball.vy / speed;
+    const streak = ctx.createLinearGradient(bx - ux * 34, by - uy * 34, bx, by);
+    streak.addColorStop(0, 'rgba(255,255,255,0)');
+    streak.addColorStop(1, 'rgba(255,255,255,0.55)');
+    ctx.strokeStyle = streak;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    line(bx - ux * 34, by - uy * 34, bx - ux * 10, by - uy * 10);
     for (let i = 1; i <= 3; i += 1) {
-      ctx.fillStyle = `rgba(255,255,255,${0.28 - i * 0.07})`;
+      ctx.fillStyle = `rgba(255,255,255,${0.3 - i * 0.08})`;
       ctx.beginPath();
-      ctx.arc(bx - (ball.vx / speed) * i * 14, by - (ball.vy / speed) * i * 14, 7 - i, 0, Math.PI * 2);
+      ctx.arc(bx - ux * i * 15, by - uy * i * 15, 7 - i, 0, Math.PI * 2);
       ctx.fill();
     }
   }
+  // Busur lintasan saat bola melayang (rising shot / tembakan keras).
+  if (speed > 300 && ((ball.z || 0) > 4 || (ball.vz || 0) > 0)) {
+    const ux = ball.vx / speed;
+    const uy = ball.vy / speed;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(250,204,21,0.85)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    for (let i = 1; i <= 6; i += 1) {
+      const zi = Math.max(0, (ball.z || 0) - i * 5);
+      ctx.lineTo(ball.x - ux * i * 17, ball.y - uy * i * 17 - zi);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Bayangan elips di rumput (mengecil saat bola naik).
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
   ctx.ellipse(bx, ball.y + 6, 8 - clamp((ball.z || 0) / 12, 0, 4), 3.5, 0, 0, Math.PI * 2);
   ctx.fill();
+  // Badan bola putih.
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc(bx, by, 8, 0, Math.PI * 2);
   ctx.fill();
+  // Pola klasik: pentagon tengah + 5 potongan hitam di tepi (clip lingkaran).
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(bx, by, 8, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = '#1c1917';
+  pentagonPath(ctx, bx, by, 3.1, ballSpin);
+  ctx.fill();
+  for (let k = 0; k < 5; k += 1) {
+    const a = ballSpin + (k * 2 * Math.PI) / 5 + Math.PI / 5;
+    pentagonPath(ctx, bx + Math.cos(a) * 6.6, by + Math.sin(a) * 6.6, 3.4, a);
+    ctx.fill();
+  }
+  // Shading: gelap di kanan-bawah, highlight di kiri-atas.
+  const ballShade = ctx.createRadialGradient(bx - 3, by - 3, 1, bx + 2, by + 2, 10);
+  ballShade.addColorStop(0, 'rgba(0,0,0,0)');
+  ballShade.addColorStop(0.7, 'rgba(0,0,0,0.05)');
+  ballShade.addColorStop(1, 'rgba(0,0,0,0.32)');
+  ctx.fillStyle = ballShade;
+  ctx.beginPath();
+  ctx.arc(bx, by, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  // Outline gelap supaya terbaca di rumput hijau maupun lumpur cokelat.
   ctx.strokeStyle = '#1c1917';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(bx, by, 8, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = '#1c1917';
-  ctx.beginPath();
-  ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
-  ctx.fill();
   if ((ball.z || 0) > 4) {
     ctx.strokeStyle = 'rgba(255,255,255,0.7)';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
     line(bx, by + 9, bx, ball.y + 4);
     ctx.setLineDash([]);
+  }
+  // Benturan gol: semburan partikel + riak di sekitar bola yang masuk gawang.
+  if (world.phase === 'goal') {
+    const gb = world.goalBanner || { t: 0.6 };
+    const gt = typeof gb.t === 'number' ? gb.t : 0.6;
+    const fade = clamp(1 - gt / 1.4, 0, 1);
+    const burstColors = ['#facc15', '#ffffff', '#f43f5e', '#fde68a'];
+    for (let i = 0; i < 16; i += 1) {
+      const a = i * 2.39996;
+      const dist = 12 + ((i * 37) % 23) + gt * 34;
+      const px2 = ball.x + Math.cos(a) * dist;
+      const py2 = ball.y + Math.sin(a) * dist * 0.8;
+      ctx.strokeStyle = burstColors[i % burstColors.length];
+      ctx.globalAlpha = fade;
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      line(px2, py2, px2 + Math.cos(a) * 6, py2 + Math.sin(a) * 6);
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = `rgba(250,204,21,${(fade * 0.8).toFixed(3)})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(ball.x, ball.y, 14 + gt * 42, (14 + gt * 42) * 0.6, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
   // Indikator charge di atas penembak.
   if (world.shotCharge > 0 && ball.owner && world.phase === 'play') {
@@ -378,13 +646,38 @@ export function render(world, ctx) {
     ctx.fill();
     if (world.passChain && world.passChain.risingReady) textOutlined('RISING!', p.x, p.y - 62, 13, '#facc15', 'center');
   }
+  // Busur prediksi tembakan saat charge: kurva putus-putus dari bola ke
+  // gawang yang diserang, memuncak naik (lebih tinggi + emas bila Rising).
+  if (world.shotCharge > 0 && ball.owner && world.phase === 'play') {
+    const shooter = ball.owner;
+    const rising = !!(world.passChain && world.passChain.risingReady);
+    const goalX = shooter.team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
+    const goalY = CY + (shooter.team === 'home' ? -38 : 38) * (world.shotCharge > 0.6 ? 1 : 0.4);
+    const peak = 26 + world.shotCharge * (rising ? 78 : 46);
+    ctx.save();
+    ctx.strokeStyle = rising ? '#facc15' : 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([9, 7]);
+    ctx.beginPath();
+    ctx.moveTo(ball.x, ball.y);
+    ctx.quadraticCurveTo((ball.x + goalX) / 2, (ball.y + goalY) / 2 - peak, goalX, goalY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = rising ? '#facc15' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(goalX, goalY, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
-  // ---------- hujan + riak ----------
+  // ---------- hujan + riak (streak bervariasi: panjang, alpha, lebar, arah) ----------
   const rain = world.rain || { drops: [], ripples: [] };
-  ctx.strokeStyle = 'rgba(190,205,255,0.5)';
-  ctx.lineWidth = 1.5;
   for (const d of rain.drops || []) {
-    line(d.x, d.y, d.x - (d.len || 14) * 0.28, d.y + (d.len || 14));
+    const len = d.len || 14;
+    const drift = d.drift == null ? 0.28 : d.drift;
+    ctx.strokeStyle = `rgba(190,205,255,${d.a == null ? 0.5 : d.a})`;
+    ctx.lineWidth = d.w == null ? 1.5 : d.w;
+    line(d.x, d.y, d.x - len * drift, d.y + len);
   }
   for (const r of rain.ripples || []) {
     ctx.strokeStyle = `rgba(190,205,255,${clamp(r.alpha == null ? 0.4 : r.alpha, 0, 1)})`;

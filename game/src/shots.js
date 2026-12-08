@@ -132,7 +132,7 @@ export function stageShot(world, shotName) {
       awayGk.vx = 320;
       awayGk.vy = 70;
     }
-    setBall(world, 1204, 356, null, 130, -20, 26);
+    setBall(world, 1218, 352, null, 520, -40, 24);
     // Segitiga yang baru tercipta sebelum gol — digambar render.js.
     world.triangle = {
       a: { x: 1080, y: 320 },
@@ -173,6 +173,7 @@ export function stageShot(world, shotName) {
     world.passChain.best = 4;
     world.passChain.triangleCount = 2;
     world.passChain.risingReady = false;
+    world.shotCharge = 0.7; // charge aktif: bar charge + busur prediksi tembakan terlihat
     world.stats.shots = { home: 4, away: 3 };
     world.stats.possession = { home: 54, away: 46 };
     world.stats.triangles = 2;
